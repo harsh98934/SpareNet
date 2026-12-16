@@ -1,0 +1,67 @@
+import axios from 'axios';
+
+const SESSION_KEY = 'sparelink_auth_session';
+export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
+
+export function getStoredSession() {
+  try {
+    const localRaw = localStorage.getItem(SESSION_KEY);
+    if (localRaw) return JSON.parse(localRaw);
+    const sessionRaw = sessionStorage.getItem(SESSION_KEY);
+    if (sessionRaw) return JSON.parse(sessionRaw);
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function saveStoredSession(session, rememberMe = true) {
+  clearStoredSession();
+  const payload = JSON.stringify(session);
+  if (rememberMe) {
+    localStorage.setItem(SESSION_KEY, payload);
+  } else {
+    sessionStorage.setItem(SESSION_KEY, payload);
+  }
+}
+
+export function clearStoredSession() {
+  localStorage.removeItem(SESSION_KEY);
+  sessionStorage.removeItem(SESSION_KEY);
+}
+
+const apiClient = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api',
+  timeout: 15000,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+apiClient.interceptors.request.use((config) => {
+  const session = getStoredSession();
+  if (session?.token) {
+    config.headers.Authorization = `Bearer ${session.token}`;
+  }
+  return config;
+});
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      clearStoredSession();
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login';
+      }
+    }
+    const message =
+      error.response?.data?.message ||
+      error.response?.data?.error ||
+      error.message ||
+      'An unexpected error occurred';
+    return Promise.reject(new Error(message));
+  }
+);
+
+export default apiClient;

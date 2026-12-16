@@ -1,0 +1,26 @@
+export const SEED_REPORTS = [
+  {
+    id: 'REP-101',
+    partId: 'part-14',
+    partName: 'DC Shunt Motor 3 HP',
+    partNumber: 'ABB-DMI-3HP',
+    supplierOrgId: 'org-3',
+    reportedByOrgId: 'org-1',
+    reason: 'Condition mismatch / missing test certificate',
+    details: 'Listing says reconditioned but does not specify insulation resistance test report.',
+    status: 'OPEN',
+    createdAt: '2026-12-14T13:20:00Z',
+  },
+  {
+    id: 'REP-102',
+    partId: 'part-50',
+    partName: 'Submersible Dewatering Pump 2 HP',
+    partNumber: 'KSB-AMA-2HP',
+    supplierOrgId: 'org-3',
+    reportedByOrgId: 'org-2',
+    reason: 'Incorrect stock availability',
+    details: 'Shown as available earlier today, but supplier confirmed 0 stock on call.',
+    status: 'RESOLVED',
+    createdAt: '2026-12-11T09:45:00Z',
+  },
+];

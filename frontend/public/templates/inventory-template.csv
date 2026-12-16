@@ -1,0 +1,6 @@
+name,partNumber,category,brand,model,specifications,quantity,price,description,visibility
+Deep Groove Ball Bearing 6205-2RS,SKF-6205-2RS,Bearings,SKF,6205-2RS,"ID 25mm, OD 52mm, Width 15mm, Sealed",24,680,Double rubber sealed deep groove ball bearing for electric motors,PUBLIC
+3-Phase Induction Motor 5HP,ABB-M2BAX-5HP,Motors,ABB,M2BAX 112M,"5 HP, 415V, 1440 RPM, IE2, Foot Mounted",3,24500,Industrial 3-phase squirrel cage induction motor,NETWORK_ONLY
+Inductive Proximity Sensor M12,OMR-E2E-X3D1,Sensors,Omron,E2E-X3D1-N,"M12, 3mm sensing, DC 2-wire, NO, IP67",15,1450,Cylindrical inductive proximity sensor for CNC lines,PUBLIC
+V-Belt B-52 Classical,FEN-B52,Belts,Fenner,B-52,"Top width 17mm, Length 1320mm, Oil & heat resistant",40,420,Heavy duty classical V-belt for compressor drives,PUBLIC
+Pneumatic Solenoid Valve 5/2,FES-VUVG-L14,Valves,Festo,VUVG-L14-M52,"24V DC, G1/8 port, 5/2-way monostable",8,3850,Compact inline pneumatic solenoid valve,PRIVATE
