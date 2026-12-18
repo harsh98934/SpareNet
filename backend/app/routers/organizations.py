@@ -15,11 +15,12 @@ router = APIRouter(prefix="/organizations", tags=["Organizations"])
 def list_organizations(
     org_type: str = Query(default="", alias="type"),
     search: str = Query(default=""),
+    radius_km: float | None = Query(default=None, alias="radiusKm", ge=1, le=5000),
     current_user: Organization = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     return organization_service.list_organizations(
-        db, current_user, org_type=org_type, search=search
+        db, current_user, org_type=org_type, search=search, radius_km=radius_km
     )
 
 

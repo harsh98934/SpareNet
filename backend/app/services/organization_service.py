@@ -19,7 +19,7 @@ from app.schemas.organization import (
     ProfileUpdateRequest,
     RequestActivityItem,
 )
-from app.utils.distance import calculate_distance_km
+from app.utils.distance import calculate_distance_km, is_valid_coordinate_pair
 from app.utils.enums import PartAvailability, PartVisibility, RequestStatus, UserRole
 
 
@@ -238,12 +238,19 @@ def list_organizations(
     *,
     org_type: str = "",
     search: str = "",
+    radius_km: float | None = None,
 ) -> list[OrganizationOut]:
     """List active organizations with available non-private part counts and distance."""
+    if radius_km is not None:
+        if current_user is None or not is_valid_coordinate_pair(current_user.lat, current_user.lng):
+            return []
+
     stmt = select(Organization).where(
         Organization.is_active.is_(True),
         Organization.role == UserRole.ORGANIZATION.value,
     )
+    if radius_km is not None and current_user is not None:
+        stmt = stmt.where(Organization.id != current_user.id)
     if org_type.strip():
         stmt = stmt.where(Organization.type == org_type.strip())
 
@@ -278,6 +285,9 @@ def list_organizations(
             if current_user is not None
             else None
         )
+        if radius_km is not None:
+            if out.distance_km is None or out.distance_km > radius_km:
+                continue
         result.append(out)
 
     result.sort(key=lambda o: o.distance_km if o.distance_km is not None else 9999.0)

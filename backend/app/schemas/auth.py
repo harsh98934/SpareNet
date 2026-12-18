@@ -1,9 +1,10 @@
 from datetime import datetime
 from enum import Enum
 
-from pydantic import EmailStr, Field, field_validator
+from pydantic import EmailStr, Field, field_validator, model_validator
 
 from app.schemas.common import CamelModel
+from app.utils.distance import is_valid_coordinate_pair
 from app.utils.enums import PartVisibility, UserRole, VerificationStatus
 
 
@@ -37,6 +38,12 @@ class RegisterRequest(CamelModel):
         if len(value.encode("utf-8")) > 72:
             raise ValueError("Password must not exceed 72 bytes when UTF-8 encoded.")
         return value
+
+    @model_validator(mode="after")
+    def validate_coordinates(self) -> "RegisterRequest":
+        if not is_valid_coordinate_pair(self.lat, self.lng):
+            raise ValueError("Please select a valid facility location on the map.")
+        return self
 
 
 class ForgotPasswordRequest(CamelModel):

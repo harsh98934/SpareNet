@@ -1,8 +1,9 @@
 from datetime import datetime
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from app.schemas.common import CamelModel
+from app.utils.distance import is_valid_coordinate_pair
 from app.utils.enums import PartVisibility, VerificationStatus
 
 
@@ -18,8 +19,8 @@ class OrganizationOut(CamelModel):
     address: str
     city: str
     industrial_area: str
-    lat: float
-    lng: float
+    lat: float | None = None
+    lng: float | None = None
     verification_status: VerificationStatus | str
     is_active: bool
     role: str
@@ -39,6 +40,20 @@ class ProfileUpdateRequest(CamelModel):
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
     default_visibility: PartVisibility | None = None
+
+    @model_validator(mode="after")
+    def validate_coordinates(self) -> "ProfileUpdateRequest":
+        if (self.lat is None) != (self.lng is None):
+            raise ValueError("Both latitude and longitude must be provided together.")
+        if any(f is not None for f in (self.address, self.city, self.industrial_area)):
+            if self.lat is None or self.lng is None:
+                raise ValueError(
+                    "Updated latitude and longitude are required when changing address details."
+                )
+        if self.lat is not None and self.lng is not None:
+            if not is_valid_coordinate_pair(self.lat, self.lng):
+                raise ValueError("Please select a valid facility location on the map.")
+        return self
 
 
 class DashboardStats(CamelModel):
