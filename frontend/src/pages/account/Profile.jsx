@@ -54,6 +54,7 @@ export default function Profile() {
     lng: user?.lng ?? null,
     defaultVisibility: user?.defaultVisibility || PART_VISIBILITY.PUBLIC,
   });
+  const [resolvedLocationLabel, setResolvedLocationLabel] = useState('');
 
   const handleLocateFromAddress = async () => {
     if (!form.city.trim() && !form.address.trim() && !form.industrialArea.trim()) {
@@ -68,11 +69,19 @@ export default function Profile() {
         city: form.city,
       });
       if (!coords) {
-        toast.error('Could not find coordinates for that address. Please click your facility on the map.');
+        setResolvedLocationLabel('');
+        toast.error(
+          'No reliable match found for that city/address. Please click your facility location directly on the map.'
+        );
         return;
       }
       setForm((prev) => ({ ...prev, lat: coords.lat, lng: coords.lng }));
-      toast.success(`Map centered on ${form.city || 'selected location'}. Click map to fine-tune, then save.`);
+      setResolvedLocationLabel(coords.displayName || `${form.city} (${coords.lat}, ${coords.lng})`);
+      toast.success(
+        coords.displayName
+          ? `Located: ${coords.displayName}. Click map to fine-tune, then save.`
+          : `Map centered on ${form.city || 'selected location'}. Click map to fine-tune, then save.`
+      );
     } finally {
       setLocating(false);
     }
@@ -87,6 +96,9 @@ export default function Profile() {
       [name]: value,
       ...(LOCATION_FIELDS.has(name) ? { lat: null, lng: null } : {}),
     }));
+    if (LOCATION_FIELDS.has(name)) {
+      setResolvedLocationLabel('');
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -258,10 +270,18 @@ export default function Profile() {
               <LocationPicker
                 lat={form.lat}
                 lng={form.lng}
-                onSelect={(lat, lng) => setForm((prev) => ({ ...prev, lat, lng }))}
+                onSelect={(lat, lng) => {
+                  setForm((prev) => ({ ...prev, lat, lng }));
+                  setResolvedLocationLabel(`Manual pin selected (${lat}, ${lng})`);
+                }}
               />
             </MapContainer>
           </div>
+          {resolvedLocationLabel && (
+            <p className="mt-1.5 text-xs font-medium text-navy-900">
+              Resolved location: {resolvedLocationLabel}
+            </p>
+          )}
           <p className="mt-1 text-xs text-slate-500">
             Click on the map to update your facility coordinates.
           </p>

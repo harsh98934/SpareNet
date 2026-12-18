@@ -60,6 +60,7 @@ export default function Register() {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [resolvedLocationLabel, setResolvedLocationLabel] = useState('');
 
   const handleLocateFromAddress = async () => {
     if (!form.city.trim() && !form.address.trim() && !form.industrialArea.trim()) {
@@ -74,12 +75,20 @@ export default function Register() {
         city: form.city,
       });
       if (!coords) {
-        toast.error('Could not find coordinates for that address. Please click your facility on the map.');
+        setResolvedLocationLabel('');
+        toast.error(
+          'No reliable match found for that city/address. Please click your facility location directly on the map.'
+        );
         return;
       }
       setForm((prev) => ({ ...prev, lat: coords.lat, lng: coords.lng }));
+      setResolvedLocationLabel(coords.displayName || `${form.city} (${coords.lat}, ${coords.lng})`);
       if (errors.location) setErrors((prev) => ({ ...prev, location: '' }));
-      toast.success(`Map centered on ${form.city || 'selected location'}. Click map to fine-tune.`);
+      toast.success(
+        coords.displayName
+          ? `Located: ${coords.displayName}. Click map to fine-tune.`
+          : `Map centered on ${form.city || 'selected location'}. Click map to fine-tune.`
+      );
     } finally {
       setLocating(false);
     }
@@ -94,6 +103,9 @@ export default function Register() {
       [name]: value,
       ...(LOCATION_FIELDS.has(name) ? { lat: null, lng: null } : {}),
     }));
+    if (LOCATION_FIELDS.has(name)) {
+      setResolvedLocationLabel('');
+    }
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: '' }));
     }
@@ -292,11 +304,17 @@ export default function Register() {
                   lng={form.lng}
                   onSelect={(lat, lng) => {
                     setForm((prev) => ({ ...prev, lat, lng }));
+                    setResolvedLocationLabel(`Manual pin selected (${lat}, ${lng})`);
                     if (errors.location) setErrors((prev) => ({ ...prev, location: '' }));
                   }}
                 />
               </MapContainer>
             </div>
+            {resolvedLocationLabel && (
+              <p className="mt-1.5 text-xs font-medium text-navy-900">
+                Resolved location: {resolvedLocationLabel}
+              </p>
+            )}
             <p className="mt-1 text-xs text-slate-500">
               Click anywhere on the map to set your exact facility coordinates for distance calculations.
             </p>
