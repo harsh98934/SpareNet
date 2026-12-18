@@ -34,6 +34,7 @@ class Settings(BaseSettings):
 
     # Local image upload directory (replaceable with external storage later)
     UPLOAD_DIR: str = "uploads"
+    PUBLIC_BASE_URL: str = "http://localhost:8080"
 
     @staticmethod
     def _normalize_pg_url(url: str) -> str:

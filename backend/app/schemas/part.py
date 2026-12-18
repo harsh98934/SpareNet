@@ -1,9 +1,10 @@
 from datetime import datetime
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from app.schemas.common import CamelModel
 from app.utils.enums import PART_CATEGORIES, PartAvailability, PartVisibility
+from app.utils.image_url import resolve_part_image_url
 
 
 class SupplierSummaryOut(CamelModel):
@@ -83,10 +84,17 @@ class PartOut(CamelModel):
     availability: str
     visibility: str
     description: str
-    image_url: str
+    image_url: str | None = ""
     organization_id: str
     created_at: datetime
     updated_at: datetime
+
+    @model_validator(mode="after")
+    def ensure_resolved_image_url(self) -> "PartOut":
+        self.image_url = resolve_part_image_url(
+            self.image_url, category=self.category, name=self.name
+        )
+        return self
 
 
 class EnrichedPartOut(PartOut):
