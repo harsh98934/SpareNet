@@ -70,6 +70,19 @@ REQUESTER_CANCELLABLE_STATUSES = [
     RequestStatus.RESERVED,
 ]
 
+ACTIVE_REQUEST_STATUSES = [
+    RequestStatus.PENDING,
+    RequestStatus.ACCEPTED,
+    RequestStatus.RESERVED,
+    RequestStatus.IN_PROGRESS,
+]
+
+INACTIVE_REQUEST_STATUSES = [
+    RequestStatus.REJECTED,
+    RequestStatus.CANCELLED,
+    RequestStatus.FULFILLED,
+]
+
 
 class UrgencyLevel(str, Enum):
     NORMAL = "NORMAL"

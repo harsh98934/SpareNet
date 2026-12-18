@@ -15,6 +15,8 @@ from app.schemas.request import (
 )
 from app.services.notification_service import create_notification
 from app.utils.enums import (
+    ACTIVE_REQUEST_STATUSES,
+    INACTIVE_REQUEST_STATUSES,
     PART_CATEGORIES,
     PartAvailability,
     PartVisibility,
@@ -66,11 +68,17 @@ def list_requests(
     current_org: Organization,
     *,
     tab: str = "incoming",
+    view: str = "active",
 ) -> list[RequestOut]:
     if tab not in {"incoming", "outgoing"}:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Query parameter 'tab' must be 'incoming' or 'outgoing'.",
+        )
+    if view not in {"active", "history", "all"}:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Query parameter 'view' must be 'active', 'history', or 'all'.",
         )
 
     stmt = (
@@ -87,6 +95,11 @@ def list_requests(
         stmt = stmt.where(PartRequest.supplier_org_id == current_org.id)
     else:
         stmt = stmt.where(PartRequest.requester_org_id == current_org.id)
+
+    if view == "active":
+        stmt = stmt.where(PartRequest.status.in_([s.value for s in ACTIVE_REQUEST_STATUSES]))
+    elif view == "history":
+        stmt = stmt.where(PartRequest.status.in_([s.value for s in INACTIVE_REQUEST_STATUSES]))
 
     rows = list(db.scalars(stmt).unique().all())
     return [_enrich_request(r) for r in rows]

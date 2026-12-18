@@ -1,6 +1,8 @@
 import apiClient, { USE_MOCK, getStoredSession } from './apiClient';
 import { getDb, updateDb } from '../mocks/mockDb';
 import {
+  ACTIVE_REQUEST_STATUSES,
+  INACTIVE_REQUEST_STATUSES,
   REQUESTER_CANCELLABLE_STATUSES,
   REQUEST_STATUS,
   SUPPLIER_NEXT_STATUSES,
@@ -26,26 +28,30 @@ function enrichRequest(req, orgMap) {
 
 /**
  * GET /api/requests
- * Request: query { tab: 'incoming' | 'outgoing' }
+ * Request: query { tab: 'incoming' | 'outgoing', view: 'active' | 'history' | 'all' }
  * Response: Array of Request objects
  */
-export async function getRequests({ tab = 'incoming' } = {}) {
+export async function getRequests({ tab = 'incoming', view = 'active' } = {}) {
   if (USE_MOCK) {
     await delay();
     const db = getDb();
     const orgId = getStoredSession()?.user?.id;
     const orgMap = new Map(db.organizations.map((o) => [o.id, o]));
 
-    const filtered = db.requests.filter((r) =>
-      tab === 'incoming' ? r.supplierOrgId === orgId : r.requesterOrgId === orgId
-    );
+    const filtered = db.requests.filter((r) => {
+      const matchesTab = tab === 'incoming' ? r.supplierOrgId === orgId : r.requesterOrgId === orgId;
+      if (!matchesTab) return false;
+      if (view === 'active') return ACTIVE_REQUEST_STATUSES.includes(r.status);
+      if (view === 'history') return INACTIVE_REQUEST_STATUSES.includes(r.status);
+      return true;
+    });
 
     return filtered
       .map((r) => enrichRequest(r, orgMap))
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 
-  const { data } = await apiClient.get('/requests', { params: { tab } });
+  const { data } = await apiClient.get('/requests', { params: { tab, view } });
   return data;
 }
 

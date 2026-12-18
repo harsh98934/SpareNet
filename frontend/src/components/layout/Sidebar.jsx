@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { NavLink } from 'react-router';
 import {
   Bell,
@@ -40,9 +41,18 @@ const ADMIN_NAV_ITEMS = [
 export default function Sidebar({ isAdmin = false, isOpen = false, onClose }) {
   const navItems = isAdmin ? ADMIN_NAV_ITEMS : ORG_NAV_ITEMS;
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   const sidebarContent = (
     <div className="flex h-full flex-col bg-navy-950 text-slate-200">
-      <div className="flex h-16 items-center justify-between border-b border-navy-800 px-5">
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-navy-800 px-5">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-navy-800 text-sky-400">
             {isAdmin ? <ShieldCheck className="h-5 w-5" /> : <Cog className="h-5 w-5" />}
@@ -88,7 +98,7 @@ export default function Sidebar({ isAdmin = false, isOpen = false, onClose }) {
         })}
       </nav>
 
-      <div className="border-t border-navy-800 px-4 py-3 text-xs text-slate-400">
+      <div className="shrink-0 border-t border-navy-800 px-4 py-3 text-xs text-slate-400">
         Find Nearby. Connect Instantly.
       </div>
     </div>
@@ -97,13 +107,13 @@ export default function Sidebar({ isAdmin = false, isOpen = false, onClose }) {
   return (
     <>
       {/* Desktop sidebar */}
-      <aside className="hidden w-64 shrink-0 lg:block">{sidebarContent}</aside>
+      <aside className="hidden h-dvh w-64 shrink-0 lg:block">{sidebarContent}</aside>
 
       {/* Mobile drawer */}
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true">
           <div className="fixed inset-0 bg-slate-900/60" onClick={onClose} />
-          <aside className="relative z-10 w-64 max-w-[80vw]">{sidebarContent}</aside>
+          <aside className="relative z-10 h-full w-64 max-w-[80vw]">{sidebarContent}</aside>
         </div>
       )}
     </>

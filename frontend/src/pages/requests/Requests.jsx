@@ -4,7 +4,11 @@ import { ClipboardList, PlusCircle } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { getRequests, updateRequestStatus } from '../../services/requestService';
 import { useFetch } from '../../hooks/useFetch';
-import { REQUEST_STATUS, REQUEST_STATUS_LABELS } from '../../constants/requestStatus';
+import {
+  INACTIVE_REQUEST_STATUSES,
+  REQUEST_STATUS,
+  REQUEST_STATUS_LABELS,
+} from '../../constants/requestStatus';
 import { ROUTES } from '../../constants/routes';
 import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
@@ -12,17 +16,30 @@ import ErrorState from '../../components/common/ErrorState';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import ConfirmationModal from '../../components/common/ConfirmationModal';
+import Select from '../../components/common/Select';
 import RequestTable from '../../components/requests/RequestTable';
 import RequestCard from '../../components/requests/RequestCard';
+
+const HISTORY_STATUS_OPTIONS = INACTIVE_REQUEST_STATUSES.map((s) => ({
+  value: s,
+  label: REQUEST_STATUS_LABELS[s],
+}));
 
 export default function Requests() {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') === 'outgoing' ? 'outgoing' : 'incoming';
+  const activeView = searchParams.get('view') === 'history' ? 'history' : 'active';
+  const [historyStatusFilter, setHistoryStatusFilter] = useState('');
 
   const { data: requests, loading, error, refetch } = useFetch(
-    () => getRequests({ tab: activeTab }),
-    [activeTab]
+    () => getRequests({ tab: activeTab, view: activeView }),
+    [activeTab, activeView]
   );
+
+  const visibleRequests =
+    activeView === 'history' && historyStatusFilter
+      ? (requests || []).filter((req) => req.status === historyStatusFilter)
+      : requests || [];
 
   const [actionModal, setActionModal] = useState(null); // { request, nextStatus, suggestAlt }
   const [responseText, setResponseText] = useState('');
@@ -33,7 +50,13 @@ export default function Requests() {
   const [contactTarget, setContactTarget] = useState(null);
 
   const setTab = (tab) => {
-    setSearchParams({ tab }, { replace: true });
+    setHistoryStatusFilter('');
+    setSearchParams({ tab, view: activeView }, { replace: true });
+  };
+
+  const setView = (view) => {
+    setHistoryStatusFilter('');
+    setSearchParams({ tab: activeTab, view }, { replace: true });
   };
 
   const openActionModal = (request, nextStatus, suggestAlt = false) => {
@@ -99,44 +122,90 @@ export default function Requests() {
         </Link>
       </div>
 
-      <div className="flex border-b border-slate-200">
-        <button
-          type="button"
-          onClick={() => setTab('incoming')}
-          className={`border-b-2 px-5 py-3 text-sm font-semibold transition-colors cursor-pointer ${
-            activeTab === 'incoming'
-              ? 'border-navy-900 text-navy-900'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          Incoming Requests
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('outgoing')}
-          className={`border-b-2 px-5 py-3 text-sm font-semibold transition-colors cursor-pointer ${
-            activeTab === 'outgoing'
-              ? 'border-navy-900 text-navy-900'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          Outgoing Requests
-        </button>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200">
+        <div className="flex">
+          <button
+            type="button"
+            onClick={() => setTab('incoming')}
+            className={`border-b-2 px-5 py-3 text-sm font-semibold transition-colors cursor-pointer ${
+              activeTab === 'incoming'
+                ? 'border-navy-900 text-navy-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            Incoming Requests
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('outgoing')}
+            className={`border-b-2 px-5 py-3 text-sm font-semibold transition-colors cursor-pointer ${
+              activeTab === 'outgoing'
+                ? 'border-navy-900 text-navy-900'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            Outgoing Requests
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pb-2 sm:pb-0">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+            <button
+              type="button"
+              onClick={() => setView('active')}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                activeView === 'active'
+                  ? 'bg-navy-900 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Active
+            </button>
+            <button
+              type="button"
+              onClick={() => setView('history')}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                activeView === 'history'
+                  ? 'bg-navy-900 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              History
+            </button>
+          </div>
+
+          {activeView === 'history' && (
+            <div className="w-40">
+              <Select
+                value={historyStatusFilter}
+                onChange={(e) => setHistoryStatusFilter(e.target.value)}
+                options={HISTORY_STATUS_OPTIONS}
+                placeholder="All History"
+              />
+            </div>
+          )}
+        </div>
       </div>
 
       {loading && <LoadingSpinner label="Loading requests..." />}
       {!loading && error && <ErrorState message={error} onRetry={refetch} />}
-      {!loading && !error && requests?.length === 0 && (
+      {!loading && !error && visibleRequests.length === 0 && (
         <EmptyState
           icon={ClipboardList}
-          title={`No ${activeTab} requests`}
+          title={
+            activeView === 'history'
+              ? `No ${activeTab} request history`
+              : `No active ${activeTab} requests`
+          }
           description={
-            activeTab === 'incoming'
-              ? 'Requests from other organizations for your parts will appear here.'
-              : 'Create a new part request when you need an urgent spare component.'
+            activeView === 'history'
+              ? 'Rejected, cancelled, and fulfilled requests will appear here for auditing.'
+              : activeTab === 'incoming'
+                ? 'Active requests from other organizations for your parts will appear here.'
+                : 'Create a new part request when you need an urgent spare component.'
           }
           action={
-            activeTab === 'outgoing' ? (
+            activeTab === 'outgoing' && activeView === 'active' ? (
               <Link to={ROUTES.REQUEST_CREATE}>
                 <Button>Create Request</Button>
               </Link>
@@ -145,11 +214,11 @@ export default function Requests() {
         />
       )}
 
-      {!loading && !error && requests?.length > 0 && (
+      {!loading && !error && visibleRequests.length > 0 && (
         <>
           <div className="hidden md:block">
             <RequestTable
-              requests={requests}
+              requests={visibleRequests}
               tab={activeTab}
               onAction={openActionModal}
               onContact={setContactTarget}
@@ -157,7 +226,7 @@ export default function Requests() {
             />
           </div>
           <div className="grid gap-4 md:hidden">
-            {requests.map((req) => (
+            {visibleRequests.map((req) => (
               <RequestCard
                 key={req.id}
                 request={req}

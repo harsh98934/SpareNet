@@ -13,10 +13,11 @@ router = APIRouter(prefix="/requests", tags=["Requests"])
 @router.get("", response_model=list[RequestOut])
 def get_requests(
     tab: str = Query(default="incoming"),
+    view: str = Query(default="active"),
     current_org: Organization = Depends(require_organization),
     db: Session = Depends(get_db),
 ):
-    return request_service.list_requests(db, current_org, tab=tab)
+    return request_service.list_requests(db, current_org, tab=tab, view=view)
 
 
 @router.get("/{request_id}", response_model=RequestOut)
