@@ -1,31 +1,17 @@
-import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Bell, LogOut, Menu, User } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
-import { getNotifications } from '../../services/notificationService';
+import { useNotifications } from '../../hooks/useNotifications';
 import { USER_ROLES } from '../../constants/roles';
 import { ROUTES } from '../../constants/routes';
 import StatusBadge from '../common/StatusBadge';
 
 export default function Navbar({ onMenuClick }) {
   const { user, logout } = useAuth();
+  const { unreadCount } = useNotifications();
   const navigate = useNavigate();
-  const [unreadCount, setUnreadCount] = useState(0);
 
   const isAdmin = user?.role === USER_ROLES.ADMIN;
-
-  useEffect(() => {
-    if (isAdmin) return;
-    let active = true;
-    getNotifications({ filter: 'unread' })
-      .then((res) => {
-        if (active) setUnreadCount(res.unreadCount || 0);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [isAdmin, user?.id]);
 
   const handleLogout = () => {
     logout();

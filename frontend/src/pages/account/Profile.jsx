@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { MapContainer, Marker, TileLayer, useMapEvents } from 'react-leaflet';
-import { MapPin, Package, Save } from 'lucide-react';
+import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { MapPin, Package, Save, Search } from 'lucide-react';
 import { toast } from 'react-toastify';
 import '../../utils/leafletSetup';
 import { useAuth } from '../../hooks/useAuth';
@@ -9,17 +9,27 @@ import { updateOrganizationProfile } from '../../services/organizationService';
 import { ORGANIZATION_TYPE_LABELS } from '../../constants/roles';
 import { PART_VISIBILITY, PART_VISIBILITY_LABELS } from '../../constants/categories';
 import { ROUTES } from '../../constants/routes';
+import { geocodeLocation } from '../../utils/geocoding';
 import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
 import Button from '../../components/common/Button';
 import StatusBadge from '../../components/common/StatusBadge';
 
 function LocationPicker({ lat, lng, onSelect }) {
+  const map = useMap();
+
   useMapEvents({
     click(e) {
       onSelect(Number(e.latlng.lat.toFixed(5)), Number(e.latlng.lng.toFixed(5)));
     },
   });
+
+  useEffect(() => {
+    if (lat != null && lng != null) {
+      map.flyTo([lat, lng], Math.max(map.getZoom(), 11), { duration: 0.5 });
+    }
+  }, [lat, lng, map]);
+
   return lat != null && lng != null ? <Marker position={[lat, lng]} /> : null;
 }
 
@@ -31,6 +41,7 @@ const VISIBILITY_OPTIONS = Object.values(PART_VISIBILITY).map((v) => ({
 export default function Profile() {
   const { user, updateUserState } = useAuth();
   const [saving, setSaving] = useState(false);
+  const [locating, setLocating] = useState(false);
 
   const [form, setForm] = useState({
     name: user?.name || '',
@@ -39,21 +50,79 @@ export default function Profile() {
     address: user?.address || '',
     city: user?.city || '',
     industrialArea: user?.industrialArea || '',
-    lat: user?.lat ?? 18.6298,
-    lng: user?.lng ?? 73.8475,
+    lat: user?.lat ?? null,
+    lng: user?.lng ?? null,
     defaultVisibility: user?.defaultVisibility || PART_VISIBILITY.PUBLIC,
   });
 
+  const handleLocateFromAddress = async () => {
+    if (!form.city.trim() && !form.address.trim() && !form.industrialArea.trim()) {
+      toast.error('Enter your city or address first.');
+      return;
+    }
+    setLocating(true);
+    try {
+      const coords = await geocodeLocation({
+        address: form.address,
+        industrialArea: form.industrialArea,
+        city: form.city,
+      });
+      if (!coords) {
+        toast.error('Could not find coordinates for that address. Please click your facility on the map.');
+        return;
+      }
+      setForm((prev) => ({ ...prev, lat: coords.lat, lng: coords.lng }));
+      toast.success(`Map centered on ${form.city || 'selected location'}. Click map to fine-tune, then save.`);
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const LOCATION_FIELDS = new Set(['address', 'city', 'industrialArea']);
+
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
+    setForm((prev) => ({
+      ...prev,
+      [name]: value,
+      ...(LOCATION_FIELDS.has(name) ? { lat: null, lng: null } : {}),
+    }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    let payload = { ...form };
+    if (payload.lat == null || payload.lng == null) {
+      const coords = await geocodeLocation({
+        address: form.address,
+        industrialArea: form.industrialArea,
+        city: form.city,
+      });
+      if (!coords) {
+        toast.error(
+          'Could not resolve coordinates for the updated address. Please click your facility on the map before saving.'
+        );
+        return;
+      }
+      payload = { ...payload, lat: coords.lat, lng: coords.lng };
+      setForm(payload);
+    }
+
+    if (
+      payload.lat == null ||
+      payload.lng == null ||
+      !Number.isFinite(Number(payload.lat)) ||
+      !Number.isFinite(Number(payload.lng)) ||
+      (Number(payload.lat) === 0 && Number(payload.lng) === 0)
+    ) {
+      toast.error('Please select a valid facility location on the map.');
+      return;
+    }
+
     setSaving(true);
     try {
-      const updated = await updateOrganizationProfile(form);
+      const updated = await updateOrganizationProfile(payload);
       updateUserState(updated);
       toast.success('Organization profile updated');
     } catch (err) {
@@ -154,12 +223,34 @@ export default function Profile() {
               <MapPin className="h-4 w-4 text-navy-900" />
               Facility Map Location
             </label>
-            <span className="font-mono text-xs text-slate-600">
-              Lat: {form.lat}, Lng: {form.lng}
-            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                loading={locating}
+                onClick={handleLocateFromAddress}
+              >
+                <Search className="h-3.5 w-3.5" />
+                Locate from City / Address
+              </Button>
+              <span className="font-mono text-xs text-slate-600">
+                {form.lat != null && form.lng != null
+                  ? `Lat: ${form.lat}, Lng: ${form.lng}`
+                  : 'Location unavailable'}
+              </span>
+            </div>
           </div>
           <div className="h-64 w-full overflow-hidden rounded-xl border border-slate-300">
-            <MapContainer center={[form.lat, form.lng]} zoom={12} className="h-full w-full">
+            <MapContainer
+              center={
+                form.lat != null && form.lng != null
+                  ? [form.lat, form.lng]
+                  : [20.5937, 78.9629]
+              }
+              zoom={form.lat != null && form.lng != null ? 12 : 5}
+              className="h-full w-full"
+            >
               <TileLayer
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

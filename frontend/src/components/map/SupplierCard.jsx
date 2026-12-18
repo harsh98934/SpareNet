@@ -27,11 +27,11 @@ export default function SupplierCard({
             {organization.name}
           </h3>
         </div>
-        {organization.distanceKm != null && (
-          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-navy-900">
-            {formatDistance(organization.distanceKm)}
-          </span>
-        )}
+        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-navy-900">
+          {organization.distanceKm != null
+            ? formatDistance(organization.distanceKm)
+            : 'Location unavailable'}
+        </span>
       </div>
 
       <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-600">

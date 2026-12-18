@@ -1,23 +1,33 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { MapContainer, Marker, TileLayer, useMapEvents } from 'react-leaflet';
-import { Eye, EyeOff, MapPin, UserPlus } from 'lucide-react';
+import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { Eye, EyeOff, MapPin, Search, UserPlus } from 'lucide-react';
 import { toast } from 'react-toastify';
 import '../../utils/leafletSetup';
 import { useAuth } from '../../hooks/useAuth';
 import { ORGANIZATION_TYPES, ORGANIZATION_TYPE_LABELS } from '../../constants/roles';
 import { ROUTES } from '../../constants/routes';
 import { validateRegisterForm } from '../../utils/validators';
+import { geocodeLocation } from '../../utils/geocoding';
 import Input from '../../components/common/Input';
 import Select from '../../components/common/Select';
 import Button from '../../components/common/Button';
 
 function LocationPicker({ lat, lng, onSelect }) {
+  const map = useMap();
+
   useMapEvents({
     click(e) {
       onSelect(Number(e.latlng.lat.toFixed(5)), Number(e.latlng.lng.toFixed(5)));
     },
   });
+
+  useEffect(() => {
+    if (lat != null && lng != null) {
+      map.flyTo([lat, lng], Math.max(map.getZoom(), 11), { duration: 0.5 });
+    }
+  }, [lat, lng, map]);
+
   return lat != null && lng != null ? <Marker position={[lat, lng]} /> : null;
 }
 
@@ -39,20 +49,51 @@ export default function Register() {
     confirmPassword: '',
     type: '',
     address: '',
-    city: 'Pune',
+    city: '',
     industrialArea: '',
-    lat: 18.6298,
-    lng: 73.8475,
+    lat: null,
+    lng: null,
   });
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
+  const [locating, setLocating] = useState(false);
+
+  const handleLocateFromAddress = async () => {
+    if (!form.city.trim() && !form.address.trim() && !form.industrialArea.trim()) {
+      toast.error('Enter your city or address first.');
+      return;
+    }
+    setLocating(true);
+    try {
+      const coords = await geocodeLocation({
+        address: form.address,
+        industrialArea: form.industrialArea,
+        city: form.city,
+      });
+      if (!coords) {
+        toast.error('Could not find coordinates for that address. Please click your facility on the map.');
+        return;
+      }
+      setForm((prev) => ({ ...prev, lat: coords.lat, lng: coords.lng }));
+      if (errors.location) setErrors((prev) => ({ ...prev, location: '' }));
+      toast.success(`Map centered on ${form.city || 'selected location'}. Click map to fine-tune.`);
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const LOCATION_FIELDS = new Set(['address', 'city', 'industrialArea']);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setForm((prev) => ({ ...prev, [name]: value }));
+    setForm((prev) => ({
+      ...prev,
+      [name]: value,
+      ...(LOCATION_FIELDS.has(name) ? { lat: null, lng: null } : {}),
+    }));
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: '' }));
     }
@@ -214,14 +255,32 @@ export default function Register() {
                 <MapPin className="h-4 w-4 text-navy-900" />
                 Pick Facility Location on Map <span className="text-red-600">*</span>
               </label>
-              <span className="text-xs font-mono text-slate-600">
-                Lat: {form.lat}, Lng: {form.lng}
-              </span>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  loading={locating}
+                  onClick={handleLocateFromAddress}
+                >
+                  <Search className="h-3.5 w-3.5" />
+                  Locate from City / Address
+                </Button>
+                <span className="text-xs font-mono text-slate-600">
+                  {form.lat != null && form.lng != null
+                    ? `Lat: ${form.lat}, Lng: ${form.lng}`
+                    : 'Not selected yet'}
+                </span>
+              </div>
             </div>
             <div className="h-64 w-full overflow-hidden rounded-xl border border-slate-300">
               <MapContainer
-                center={[form.lat, form.lng]}
-                zoom={11}
+                center={
+                  form.lat != null && form.lng != null
+                    ? [form.lat, form.lng]
+                    : [20.5937, 78.9629]
+                }
+                zoom={form.lat != null && form.lng != null ? 11 : 5}
                 className="h-full w-full"
               >
                 <TileLayer
@@ -231,7 +290,10 @@ export default function Register() {
                 <LocationPicker
                   lat={form.lat}
                   lng={form.lng}
-                  onSelect={(lat, lng) => setForm((prev) => ({ ...prev, lat, lng }))}
+                  onSelect={(lat, lng) => {
+                    setForm((prev) => ({ ...prev, lat, lng }));
+                    if (errors.location) setErrors((prev) => ({ ...prev, location: '' }));
+                  }}
                 />
               </MapContainer>
             </div>

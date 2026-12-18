@@ -42,12 +42,12 @@ export default function OrganizationCard({ organization }) {
             <Package className="h-4 w-4 text-navy-900" />
             {organization.availablePartsCount ?? 0} available parts listed
           </span>
-          {organization.distanceKm != null && (
-            <span className="inline-flex items-center gap-1 font-semibold text-navy-900">
-              <Building2 className="h-3.5 w-3.5" />
-              {formatDistance(organization.distanceKm)} away
-            </span>
-          )}
+          <span className="inline-flex items-center gap-1 font-semibold text-navy-900">
+            <Building2 className="h-3.5 w-3.5" />
+            {organization.distanceKm != null
+              ? `${formatDistance(organization.distanceKm)} away`
+              : 'Location unavailable'}
+          </span>
         </div>
       </div>
     </div>

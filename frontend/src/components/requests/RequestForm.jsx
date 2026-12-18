@@ -54,6 +54,9 @@ export default function RequestForm({
     if (!isNotPastDate(form.requiredDate)) {
       nextErrors.requiredDate = 'Required date cannot be in the past';
     }
+    if (!form.partId && !form.supplierOrgId) {
+      nextErrors.supplierOrgId = 'Select a target supplier organization';
+    }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
@@ -131,12 +134,15 @@ export default function RequestForm({
           required
         />
         <Select
-          label="Target Supplier (Optional)"
+          label={form.partId ? 'Target Supplier (Part Owner)' : 'Target Supplier'}
           name="supplierOrgId"
           value={form.supplierOrgId}
           onChange={handleChange}
           options={supplierOptions}
-          placeholder="Broadcast to Entire Network"
+          placeholder="Select supplier organization"
+          error={errors.supplierOrgId}
+          disabled={Boolean(form.partId)}
+          required
         />
       </div>
 

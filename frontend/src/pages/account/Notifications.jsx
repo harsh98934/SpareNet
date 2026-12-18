@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bell, CheckCheck } from 'lucide-react';
 import { toast } from 'react-toastify';
 import {
@@ -7,6 +7,7 @@ import {
   markNotificationRead,
 } from '../../services/notificationService';
 import { useFetch } from '../../hooks/useFetch';
+import { useNotifications } from '../../hooks/useNotifications';
 import Button from '../../components/common/Button';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import ErrorState from '../../components/common/ErrorState';
@@ -17,14 +18,26 @@ export default function Notifications() {
   const [filter, setFilter] = useState('all');
   const [markingAll, setMarkingAll] = useState(false);
 
+  const { setUnreadCount, decrementUnreadCount, clearUnreadCount } = useNotifications();
+
   const { data, loading, error, refetch } = useFetch(
     () => getNotifications({ filter }),
     [filter]
   );
 
+  useEffect(() => {
+    if (data && typeof data.unreadCount === 'number') {
+      setUnreadCount(data.unreadCount);
+    }
+  }, [data, setUnreadCount]);
+
   const handleMarkRead = async (id) => {
+    const target = data?.items?.find((item) => item.id === id);
     try {
       await markNotificationRead(id);
+      if (target && !target.isRead) {
+        decrementUnreadCount();
+      }
       refetch();
     } catch (err) {
       toast.error(err.message || 'Failed to update notification');
@@ -35,6 +48,7 @@ export default function Notifications() {
     setMarkingAll(true);
     try {
       await markAllNotificationsRead();
+      clearUnreadCount();
       toast.success('All notifications marked as read');
       refetch();
     } catch (err) {

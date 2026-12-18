@@ -48,7 +48,11 @@ export function formatRelativeTime(dateStr) {
 
 export function formatDistance(km) {
   if (km == null || Number.isNaN(Number(km))) return '—';
-  return `${Number(km).toFixed(1)} km`;
+  const value = Number(km);
+  if (value < 1) {
+    return `${Math.round(value * 1000)} m`;
+  }
+  return `${value.toFixed(1)} km`;
 }
 
 export function formatFileSize(bytes) {

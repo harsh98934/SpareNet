@@ -7,10 +7,13 @@ const delay = (ms = 200) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * GET /api/organizations
- * Request: query { type, search }
+ * Request: query { type, search, radiusKm }
  * Response: Array of Organization objects with availablePartsCount & distanceKm
  */
-export async function getOrganizations({ type = '', search = '' } = {}) {
+export async function getOrganizations(
+  { type = '', search = '', radiusKm = null } = {},
+  { signal } = {}
+) {
   if (USE_MOCK) {
     await delay();
     const db = getDb();
@@ -52,11 +55,22 @@ export async function getOrganizations({ type = '', search = '' } = {}) {
       );
     }
 
+    if (radiusKm != null) {
+      const maxKm = Number(radiusKm);
+      orgs = orgs.filter(
+        (o) => o.id !== currentUser?.id && o.distanceKm != null && o.distanceKm <= maxKm
+      );
+    }
+
     orgs.sort((a, b) => (a.distanceKm ?? 9999) - (b.distanceKm ?? 9999));
     return orgs;
   }
 
-  const { data } = await apiClient.get('/organizations', { params: { type, search } });
+  const params = { type, search };
+  if (radiusKm != null) {
+    params.radiusKm = radiusKm;
+  }
+  const { data } = await apiClient.get('/organizations', { params, signal });
   return data;
 }
 

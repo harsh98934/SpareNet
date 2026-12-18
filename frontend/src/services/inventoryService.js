@@ -118,12 +118,14 @@ export async function createPart(payload) {
   }
 
   const formData = new FormData();
+  const hasImageFile = typeof File !== 'undefined' && payload.imageFile instanceof File;
   Object.entries(payload).forEach(([key, value]) => {
-    if (value !== undefined && value !== null) formData.append(key, value);
+    if (value === undefined || value === null) return;
+    if (key === 'imageUrl' && hasImageFile) return;
+    if (key === 'availability' && value === '') return;
+    formData.append(key, value);
   });
-  const { data } = await apiClient.post('/inventory', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  });
+  const { data } = await apiClient.post('/inventory', formData);
   return data;
 }
 
@@ -226,8 +228,6 @@ export async function bulkUploadInventory({ file, validRows = [] }) {
 
   const formData = new FormData();
   formData.append('file', file);
-  const { data } = await apiClient.post('/inventory/upload', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  });
+  const { data } = await apiClient.post('/inventory/upload', formData);
   return data;
 }
