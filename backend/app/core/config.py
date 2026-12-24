@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from typing import List
 
@@ -36,6 +37,11 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "uploads"
     PUBLIC_BASE_URL: str = "http://localhost:8080"
 
+    # Supabase Storage (required on Vercel/serverless; optional for local dev & Render)
+    SUPABASE_URL: str = ""
+    SUPABASE_SERVICE_ROLE_KEY: str = ""
+    SUPABASE_STORAGE_BUCKET: str = "part-images"
+
     @staticmethod
     def _normalize_pg_url(url: str) -> str:
         """Ensure SQLAlchemy uses the psycopg2 driver for postgres:// or postgresql:// URIs."""
@@ -67,6 +73,17 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> List[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+    @property
+    def is_serverless_env(self) -> bool:
+        """Return True when running on Vercel or in a serverless APP_ENV."""
+        if os.getenv("VERCEL"):
+            return True
+        return self.APP_ENV.strip().lower() in {"vercel", "serverless", "vercel-production"}
+
+    @property
+    def has_supabase_storage(self) -> bool:
+        return bool(self.SUPABASE_URL.strip() and self.SUPABASE_SERVICE_ROLE_KEY.strip())
 
 
 @lru_cache

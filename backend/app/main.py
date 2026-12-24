@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
@@ -10,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from app.core.config import get_settings
 from app.routers import admin, auth, inventory, notifications, organizations, parts, requests
 
+logger = logging.getLogger(__name__)
 settings = get_settings()
 
 app = FastAPI(
@@ -65,6 +67,16 @@ api_router.include_router(admin.router)
 
 app.include_router(api_router)
 
-upload_path = Path(settings.UPLOAD_DIR)
-upload_path.mkdir(parents=True, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=str(upload_path)), name="uploads")
+def mount_local_uploads(target_app: FastAPI, upload_dir: str) -> bool:
+    """Mount /uploads static files when the filesystem is writable; skip on read-only serverless."""
+    upload_path = Path(upload_dir)
+    try:
+        upload_path.mkdir(parents=True, exist_ok=True)
+        target_app.mount("/uploads", StaticFiles(directory=str(upload_path)), name="uploads")
+        return True
+    except OSError as exc:
+        logger.warning("Skipping local /uploads mount (filesystem not writable): %s", exc)
+        return False
+
+
+mount_local_uploads(app, settings.UPLOAD_DIR)

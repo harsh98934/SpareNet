@@ -1,5 +1,7 @@
 import logging
 import math
+import urllib.error
+import urllib.request
 from pathlib import Path
 from uuid import uuid4
 
@@ -30,7 +32,7 @@ ALLOWED_IMAGE_MIME_BY_EXT: dict[str, set[str]] = {
     ".webp": {"image/webp"},
     ".gif": {"image/gif"},
 }
-MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
+MAX_IMAGE_BYTES = 4 * 1024 * 1024  # 4 MB (leaves headroom under Vercel's 4.5 MB limit)
 
 
 def _matches_magic_bytes(ext: str, content: bytes) -> bool:
@@ -73,7 +75,7 @@ def _save_image_file(image_file: UploadFile) -> str:
     if len(content) > MAX_IMAGE_BYTES:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Image size exceeds the 5 MB limit.",
+            detail="Image size exceeds the 4 MB limit.",
         )
 
     if not _matches_magic_bytes(ext, content):
@@ -83,6 +85,16 @@ def _save_image_file(image_file: UploadFile) -> str:
         )
 
     settings = get_settings()
+    if settings.has_supabase_storage:
+        stored_name = f"parts/part-{uuid4().hex}{ext}"
+        return _upload_to_supabase_storage(stored_name, content, content_type, settings)
+
+    if settings.is_serverless_env:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Image storage is not configured for serverless deployment.",
+        )
+
     upload_dir = Path(settings.UPLOAD_DIR)
     upload_dir.mkdir(parents=True, exist_ok=True)
 
@@ -92,16 +104,77 @@ def _save_image_file(image_file: UploadFile) -> str:
     return f"/uploads/{stored_name}"
 
 
+def _supabase_storage_request(
+    method: str,
+    url: str,
+    headers: dict[str, str],
+    body: bytes | None = None,
+) -> tuple[int, bytes]:
+    """Execute an HTTP request against the Supabase Storage REST API."""
+    req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return resp.status, resp.read()
+
+
+def _upload_to_supabase_storage(
+    stored_name: str,
+    content: bytes,
+    content_type: str,
+    settings,
+) -> str:
+    base_url = settings.SUPABASE_URL.strip().rstrip("/")
+    bucket = settings.SUPABASE_STORAGE_BUCKET.strip() or "part-images"
+    service_key = settings.SUPABASE_SERVICE_ROLE_KEY.strip()
+
+    upload_url = f"{base_url}/storage/v1/object/{bucket}/{stored_name}"
+    headers = {
+        "Authorization": f"Bearer {service_key}",
+        "apikey": service_key,
+        "Content-Type": content_type,
+        "x-upsert": "false",
+    }
+    try:
+        _supabase_storage_request("POST", upload_url, headers, body=content)
+    except (urllib.error.HTTPError, urllib.error.URLError, OSError) as exc:
+        logger.error("Supabase Storage upload failed for object %s: %s", stored_name, exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Failed to upload part image to storage.",
+        ) from exc
+
+    return f"{base_url}/storage/v1/object/public/{bucket}/{stored_name}"
+
+
 def _cleanup_local_image(image_url: str) -> None:
-    """Safely remove a local uploaded image file inside UPLOAD_DIR without failing on missing files."""
-    if not image_url or not image_url.startswith("/uploads/"):
+    """Safely remove a stored part image (local /uploads/ or Supabase Storage) without failing on missing files."""
+    if not image_url:
+        return
+
+    settings = get_settings()
+    if not image_url.startswith("/uploads/"):
+        if settings.has_supabase_storage:
+            base_url = settings.SUPABASE_URL.strip().rstrip("/")
+            bucket = settings.SUPABASE_STORAGE_BUCKET.strip() or "part-images"
+            public_prefix = f"{base_url}/storage/v1/object/public/{bucket}/"
+            if image_url.startswith(public_prefix):
+                object_path = image_url.removeprefix(public_prefix).lstrip("/")
+                if object_path:
+                    delete_url = f"{base_url}/storage/v1/object/{bucket}/{object_path}"
+                    service_key = settings.SUPABASE_SERVICE_ROLE_KEY.strip()
+                    headers = {
+                        "Authorization": f"Bearer {service_key}",
+                        "apikey": service_key,
+                    }
+                    try:
+                        _supabase_storage_request("DELETE", delete_url, headers)
+                    except (urllib.error.HTTPError, urllib.error.URLError, OSError) as exc:
+                        logger.warning("Failed to delete Supabase Storage image %s: %s", object_path, exc)
         return
 
     rel_path = image_url.removeprefix("/uploads/").lstrip("/")
     if not rel_path:
         return
 
-    settings = get_settings()
     upload_dir = Path(settings.UPLOAD_DIR).resolve()
     try:
         target = (upload_dir / rel_path).resolve()
@@ -182,8 +255,10 @@ def create_part(
     image_file: UploadFile | None = None,
 ) -> PartOut:
     image_url = payload.image_url.strip() if payload.image_url else ""
+    uploaded_image_url: str | None = None
     if image_file is not None and image_file.filename:
         image_url = _save_image_file(image_file)
+        uploaded_image_url = image_url
 
     availability = (
         payload.availability.value
@@ -207,9 +282,15 @@ def create_part(
         description=payload.description.strip(),
         image_url=image_url,
     )
-    db.add(new_part)
-    db.commit()
-    db.refresh(new_part)
+    try:
+        db.add(new_part)
+        db.commit()
+        db.refresh(new_part)
+    except Exception:
+        db.rollback()
+        if uploaded_image_url:
+            _cleanup_local_image(uploaded_image_url)
+        raise
     return PartOut.model_validate(new_part)
 
 

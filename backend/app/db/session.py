@@ -11,6 +11,9 @@ engine_kwargs = {
     "echo": False,
 }
 
+if not settings.DATABASE_URL.startswith("sqlite"):
+    engine_kwargs["connect_args"] = {"connect_timeout": 10}
+
 # Supabase Transaction Pooler (Supavisor on port 6543) manages pooling externally;
 # NullPool prevents double-pooling and stale connection issues.
 if settings.DB_USE_NULL_POOL or ":6543/" in settings.DATABASE_URL:
